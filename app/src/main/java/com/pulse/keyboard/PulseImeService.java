@@ -54,6 +54,7 @@ public final class PulseImeService extends InputMethodService {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final MultiTapEngine multiTapEngine = new MultiTapEngine();
+    private final DoubleSpacePeriod doubleSpace = new DoubleSpacePeriod();
     private Runnable repeatedDelete;
     private Runnable settleTap;
     private FrameLayout frame;
@@ -137,7 +138,13 @@ public final class PulseImeService extends InputMethodService {
         buildKeyboard();
     }
 
+    @Override public void onFinishInputView(boolean finishingInput) {
+        doubleSpace.reset();
+        super.onFinishInputView(finishingInput);
+    }
+
     @Override public void onFinishInput() {
+        doubleSpace.reset();
         stopDeleteRepeat();
         stopTapTimer();
         multiTapEngine.confirm();
@@ -222,7 +229,10 @@ public final class PulseImeService extends InputMethodService {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(height), 1f);
         params.setMargins(dp(2), dp(2), dp(2), dp(2));
         text.setLayoutParams(params);
-        text.setOnClickListener(v -> action.run());
+        text.setOnClickListener(v -> {
+            doubleSpace.reset();
+            action.run();
+        });
         return text;
     }
 
@@ -405,6 +415,7 @@ public final class PulseImeService extends InputMethodService {
                 TextView button = key(display, "Key " + digit + ": " + letters,
                         numericMode ? 21 : 21, height, false, () -> typeDigit(digit));
                 button.setOnLongClickListener(v -> {
+                    doubleSpace.reset();
                     if (digit == 1 && !numericMode) {
                         finishMultiTap();
                         finishT9();
@@ -445,8 +456,10 @@ public final class PulseImeService extends InputMethodService {
             return true;
         });
         last.addView(back);
-        add(last, numericMode ? "0" : "0\nSPACE", "Space; zero in numeric mode",
+        TextView spaceKey = key(numericMode ? "0" : "0\nSPACE", "Space; zero in numeric mode",
                 16, height, false, this::space);
+        spaceKey.setOnClickListener(v -> space());
+        last.addView(spaceKey);
         add(last, "#  ↵", "Enter or next", 16, height, false, this::enter);
         target.addView(last);
     }
@@ -525,6 +538,7 @@ public final class PulseImeService extends InputMethodService {
     }
 
     private void clearState() {
+        doubleSpace.reset();
         stopTapTimer();
         t9Digits = "";
         multiTapEngine.confirm();
@@ -657,13 +671,49 @@ public final class PulseImeService extends InputMethodService {
         if (input == null) return;
         finishT9();
         finishMultiTap();
-        CharSequence before = input.getTextBeforeCursor(1, 0);
-        boolean afterSentence = before != null && before.length() == 1
-                && ".!?".indexOf(before.charAt(0)) >= 0;
-        clearState();
-        input.commitText(" ", 1);
-        shift = afterSentence;
+        t9Uppercase = false;
+        boolean eligible = acceptsDoubleSpacePeriod();
+        CharSequence selection = eligible ? input.getSelectedText(0) : null;
+        eligible = eligible && (selection == null || selection.length() == 0);
+        CharSequence before = passwordField ? null
+                : input.getTextBeforeCursor(eligible ? DoubleSpacePeriod.CONTEXT_LENGTH : 1, 0);
+        CharSequence after = eligible ? input.getTextAfterCursor(1, 0) : null;
+        long now = SystemClock.uptimeMillis();
+        if (!eligible) doubleSpace.reset();
+
+        if (eligible && doubleSpace.shouldReplace(before, after, now)) {
+            boolean replaced = false;
+            input.beginBatchEdit();
+            try {
+                if (input.deleteSurroundingText(1, 0)) {
+                    replaced = input.commitText(". ", 1);
+                }
+            } finally {
+                input.endBatchEdit();
+            }
+            if (replaced) {
+                shift = true;
+                updateSuggestions();
+                return;
+            }
+        }
+
+        boolean committed = input.commitText(" ", 1);
+        if (eligible && committed) doubleSpace.recordSpace(before, after, now);
+        shift = before != null && before.length() > 0
+                && ".!?".indexOf(before.charAt(before.length() - 1)) >= 0;
         updateSuggestions();
+    }
+
+    private boolean acceptsDoubleSpacePeriod() {
+        if (passwordField || editor == null) return false;
+        int type = editor.inputType;
+        if ((type & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false;
+        int variation = type & InputType.TYPE_MASK_VARIATION;
+        return variation != InputType.TYPE_TEXT_VARIATION_URI
+                && variation != InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                && variation != InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+                && variation != InputType.TYPE_TEXT_VARIATION_FILTER;
     }
 
     private void enter() {
@@ -689,6 +739,7 @@ public final class PulseImeService extends InputMethodService {
     }
 
     private void backspace() {
+        doubleSpace.reset();
         InputConnection input = getCurrentInputConnection();
         if (input == null) return;
         if (t9Mode && !passwordField && !t9Digits.isEmpty()) {

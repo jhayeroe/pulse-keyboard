@@ -1,4 +1,4 @@
-# Pulse Keyboard — Android Alpha (0.5)
+# Pulse Keyboard — Android Alpha (0.6)
 
 An **offline, one-handed, 3×4 Android keyboard** for Filipino/English typing.
 
@@ -15,6 +15,8 @@ An **offline, one-handed, 3×4 Android keyboard** for Filipino/English typing.
 - A dedicated 🌐 switcher on the keyboard and **Switch Keyboard** in Settings open Android's input-method picker to return to your old keyboard.
 - Password fields suppress suggestions, word saving, and clipboard access.
 - Theme follows Android light/dark mode.
+
+- In normal text fields, tap `0 / SPACE` twice within 500 ms after a word to insert `. ` and capitalize the next letter. Slow taps remain separate spaces. Numeric, password, email and URL fields are excluded.
 
 ## Get the APK
 
