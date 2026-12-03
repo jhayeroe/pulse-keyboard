@@ -3,7 +3,7 @@
     <application
         android:allowBackup="false"
         android:label="@string/app_name"
-        android:icon="@android:drawable/ic_menu_edit"
+        android:icon="@drawable/pulse_keyboard_icon"
         android:theme="@style/AppTheme"
         android:supportsRtl="true">
         <activity
