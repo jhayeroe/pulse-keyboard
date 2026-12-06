@@ -60,6 +60,7 @@ public final class PulseImeService extends InputMethodService {
     private FrameLayout frame;
     private LinearLayout body;
     private final TextView[] suggestionViews = new TextView[3];
+    private TextView shiftKey;
     private SharedPreferences prefs;
     private EditorInfo editor;
     private boolean t9Mode;
@@ -117,24 +118,14 @@ public final class PulseImeService extends InputMethodService {
                 || kind == InputType.TYPE_CLASS_DATETIME;
         t9Mode = prefs.getBoolean("t9_mode", false);
         clearState();
-        shift = !passwordField && !numericMode;
+        shift = false;
         panel = "keys";
     }
 
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
-        // Only auto-capitalize when starting an empty field/sentence.
-        if (!passwordField && !numericMode) {
-            InputConnection input = getCurrentInputConnection();
-            CharSequence before = input == null ? null : input.getTextBeforeCursor(80, 0);
-            if (before != null) {
-                String s = before.toString();
-                String trimmed = s.trim();
-                shift = trimmed.isEmpty() || trimmed.endsWith(".")
-                        || trimmed.endsWith("!") || trimmed.endsWith("?")
-                        || trimmed.endsWith("\n");
-            }
-        }
+        // Lowercase by default, regardless of editor context. Shift is manual only.
+        shift = false;
         buildKeyboard();
     }
 
@@ -318,10 +309,20 @@ public final class PulseImeService extends InputMethodService {
             prefs.edit().putBoolean("align_right", right).apply();
             buildKeyboard();
         });
-        add(line, "+", "Save current word to personal dictionary", 19, 35, true,
-                this::addCurrentWord);
         add(line, "⌄", "Hide keyboard", 22, 35, true,
                 () -> requestHideSelf(0));
+        shiftKey = key(shift ? "⇧●" : "⇧", "Shift / uppercase", 18, 35, true,
+                () -> {
+                    finishMultiTap();
+                    if (t9Mode && !t9Digits.isEmpty()) {
+                        t9Uppercase = !t9Uppercase;
+                        updateT9Composition();
+                    } else {
+                        shift = !shift;
+                    }
+                    updateSuggestions();
+                });
+        line.addView(shiftKey);
         add(line, "←", "Move cursor left", 22, 35, true,
                 () -> moveCursor(false));
         add(line, "→", "Confirm letter or move cursor right", 22, 35, true,
@@ -364,18 +365,17 @@ public final class PulseImeService extends InputMethodService {
                 });
         target.addView(mode);
 
-        LinearLayout caseAndSymbols = row();
-        add(caseAndSymbols, shift ? "⇧●" : "⇧", "Shift / uppercase",
-                16, utilityHeight, true,
-                () -> { finishMultiTap(); shift = !shift; buildKeyboard(); });
-        add(caseAndSymbols, "!? #", "Symbols panel",
+        LinearLayout dictionaryAndSymbols = row();
+        add(dictionaryAndSymbols, "+", "Save current word to personal dictionary",
+                19, utilityHeight, true, this::addCurrentWord);
+        add(dictionaryAndSymbols, "!? #", "Symbols panel",
                 12, utilityHeight, true, () -> {
                     finishMultiTap();
                     finishT9();
                     panel = "symbols".equals(panel) ? "keys" : "symbols";
                     buildKeyboard();
                 });
-        target.addView(caseAndSymbols);
+        target.addView(dictionaryAndSymbols);
 
         LinearLayout emojiAndClipboard = row();
         add(emojiAndClipboard, "☺", "Emoji panel", 20, utilityHeight, true,
@@ -692,7 +692,7 @@ public final class PulseImeService extends InputMethodService {
                 input.endBatchEdit();
             }
             if (replaced) {
-                shift = true;
+                shift = false;
                 updateSuggestions();
                 return;
             }
@@ -700,8 +700,7 @@ public final class PulseImeService extends InputMethodService {
 
         boolean committed = input.commitText(" ", 1);
         if (eligible && committed) doubleSpace.recordSpace(before, after, now);
-        shift = before != null && before.length() > 0
-                && ".!?".indexOf(before.charAt(before.length() - 1)) >= 0;
+        shift = false;
         updateSuggestions();
     }
 
@@ -734,7 +733,7 @@ public final class PulseImeService extends InputMethodService {
         } else {
             sendKey(input, KeyEvent.KEYCODE_ENTER);
         }
-        shift = !passwordField && !numericMode;
+        shift = false;
         updateSuggestions();
     }
 
@@ -793,6 +792,11 @@ public final class PulseImeService extends InputMethodService {
     }
 
     private void updateSuggestions() {
+        if (shiftKey != null) {
+            boolean active = shift || (!t9Digits.isEmpty() && t9Uppercase);
+            shiftKey.setText(active ? "⇧●" : "⇧");
+            shiftKey.setContentDescription(active ? "Shift active" : "Shift / uppercase");
+        }
         if (suggestionViews[0] == null) return;
         List<String> options = Collections.emptyList();
         if (!passwordField && !numericMode) {
@@ -829,7 +833,12 @@ public final class PulseImeService extends InputMethodService {
         } else {
             finishMultiTap();
             String typed = currentWord();
-            if (!typed.isEmpty()) input.deleteSurroundingText(typed.length(), 0);
+            if (!typed.isEmpty()) {
+                if (Character.isUpperCase(typed.charAt(0))) {
+                    word = Character.toUpperCase(word.charAt(0)) + word.substring(1);
+                }
+                input.deleteSurroundingText(typed.length(), 0);
+            }
             input.commitText(word, 1);
         }
         clearState();

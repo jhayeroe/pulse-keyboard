@@ -1,4 +1,4 @@
-# Pulse Keyboard — Android Alpha (0.6)
+# Pulse Keyboard — Android Alpha (0.6.2)
 
 An **offline, one-handed, 3×4 Android keyboard** for Filipino/English typing.
 
@@ -10,13 +10,13 @@ An **offline, one-handed, 3×4 Android keyboard** for Filipino/English typing.
 - User-added personal words are stored **locally**; no automatic harvesting of typed text.
 - **Full-width split keyboard:** 25% compact utility panel on the left, 75% 3×4 keypad on the right. Switch sides if needed; adjust the main keypad share to 65–85% in settings. Key height 38–66dp (default 44dp).
 - Compact layout, 3×4 keypad: 1–9, * = Backspace, 0 = Space, # = Enter.
-- Left-panel controls: ABC/T9, Shift, Symbols, Emoji, Clipboard paste, Switch Keyboard and Settings. Cursor ← / → live at the upper-right of the second (toolbar) row. Right arrow confirms an active multi-tap letter.
+- Left-panel controls: ABC/T9, save-word (+), Symbols, Emoji, Clipboard paste, Switch Keyboard and Settings. Hide keyboard, manual Shift and cursor ← / → live at the upper-right of the second (toolbar) row. Right arrow confirms an active multi-tap letter.
 - Three suggestions on the very top row; full-width action toolbar immediately underneath, with the cursor arrows at the far right. Shift, numeric mode, symbols, simple emoji/recent choices, and manual clipboard paste.
 - A dedicated 🌐 switcher on the keyboard and **Switch Keyboard** in Settings open Android's input-method picker to return to your old keyboard.
 - Password fields suppress suggestions, word saving, and clipboard access.
 - Theme follows Android light/dark mode.
 
-- In normal text fields, tap `0 / SPACE` twice within 500 ms after a word to insert `. ` and capitalize the next letter. Slow taps remain separate spaces. Numeric, password, email and URL fields are excluded.
+- In normal text fields, tap `0 / SPACE` twice within 500 ms after a word to insert `. ` without capitalizing the next letter. Typing starts lowercase after opening a field, punctuation, spaces or Enter; uppercase is manual via Shift. Slow taps remain separate spaces. Numeric, password, email and URL fields are excluded.
 
 ## Get the APK
 
@@ -25,7 +25,7 @@ An **offline, one-handed, 3×4 Android keyboard** for Filipino/English typing.
 3. Open **Pulse Keyboard**, choose **Enable Keyboard**, enable Pulse Keyboard in Android settings, then press **Choose Keyboard** and select it.
 4. Use **Keyboard Settings** to adjust keypad width, height, and side.
 
-This is a testing build, **not yet Play Store ready**. Debug APKs can use different signing keys between CI runs; uninstall an earlier alpha first if Android reports a signature conflict on updating. Type passwords only after testing on your phone.
+This is a testing build, **not yet Play Store ready**. Current CI builds use a permanent signing key; install over a compatible signed build to preserve local settings and words. Very early alpha builds may have a different signature. Type passwords only after testing on your phone.
 
 ## Build and test
 
@@ -53,7 +53,7 @@ Real-device testing, richer Filipino dictionary, more advanced emoji/clipboard U
 
 ## Typing example
 
-**T9 mode**: To write **Ano na pare koy**, press `266`, Space, `62`, Space, `7273`, Space, `569` (then Space). Tap one number for each letter. The T9 dictionary prioritizes these Tagalog words.
+**T9 mode**: To write **ano na pare koy**, press `266`, Space, `62`, Space, `7273`, Space, `569` (then Space). Tap one number for each letter. The T9 dictionary prioritizes these Tagalog words.
 
 **ABC multi-tap**: Tap key `6` twice quickly for `n`, then press the right-arrow key (→) to confirm before using key `6` three times for `o`. You can also pause for 1.2 seconds instead of pressing →. Unlike the first alpha, cycling replaces the already committed last letter, for better compatibility with chat editors. Time window: 1.8 seconds.
 
@@ -76,3 +76,9 @@ The previously 75%-wide *entire keyboard* is now replaced by a **full-width 25/7
 - In the utility panel the old cursor row was removed, so the four remaining rows align with the 3×4 keypad.
 
 Test keypad position and arrow behavior on your phone. This is not a verified device build until testing completes.
+
+## Alpha 0.6.2 manual capitalization
+
+- Toolbar: PULSE, 123/ABC, side-switch, hide keyboard, Shift, ←, →.
+- The save-word (+) shortcut moves to the former Shift position in the utility panel.
+- No automatic uppercase at input start, after sentence punctuation, double-space periods, or Enter. Manual Shift works in ABC and T9 modes.
