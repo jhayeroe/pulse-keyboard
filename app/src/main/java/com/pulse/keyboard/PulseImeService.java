@@ -172,19 +172,19 @@ public final class PulseImeService extends InputMethodService {
     private void colors() {
         darkTheme = (getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        backdrop = darkTheme ? Color.rgb(24, 29, 39) : Color.rgb(225, 230, 237);
-        face = darkTheme ? Color.rgb(47, 56, 73) : Color.WHITE;
-        toolFace = darkTheme ? Color.rgb(38, 45, 59) : Color.rgb(236, 241, 247);
+        backdrop = darkTheme ? Color.rgb(19, 23, 34) : Color.rgb(225, 230, 237);
+        face = darkTheme ? Color.rgb(48, 58, 78) : Color.WHITE;
+        toolFace = darkTheme ? Color.rgb(35, 43, 60) : Color.rgb(236, 241, 247);
         textColor = darkTheme ? Color.WHITE : Color.rgb(23, 37, 56);
         subColor = darkTheme ? Color.rgb(158, 173, 196) : Color.rgb(105, 116, 135);
         borderColor = darkTheme ? Color.rgb(74, 86, 107) : Color.rgb(208, 217, 228);
-        accent = darkTheme ? Color.rgb(165, 126, 250) : Color.rgb(115, 63, 203);
+        accent = darkTheme ? Color.rgb(179, 139, 255) : Color.rgb(115, 63, 203);
     }
 
     private GradientDrawable background(int color) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(color);
-        shape.setCornerRadius(dp(10));
+        shape.setCornerRadius(dp(14));
         shape.setStroke(dp(1), borderColor);
         return shape;
     }
@@ -583,10 +583,12 @@ public final class PulseImeService extends InputMethodService {
 
     private void drawSuggestions() {
         LinearLayout suggestions = row();
+        suggestions.setVisibility(View.GONE);
+        suggestions.setTag("suggestions");
         for (int i = 0; i < suggestionViews.length; i++) {
             final int at = i;
-            TextView suggestion = key("·", "Word suggestion " + (i + 1),
-                    13, 31, true, () -> acceptSuggestion(at));
+            TextView suggestion = key("", "Word suggestion " + (i + 1), 14, 34, true,
+                    () -> acceptSuggestion(at));
             suggestion.setTextColor(accent);
             suggestionViews[i] = suggestion;
             suggestions.addView(suggestion);
@@ -1061,18 +1063,26 @@ public final class PulseImeService extends InputMethodService {
         List<String> options = Collections.emptyList();
         if (!passwordField && !numericMode) {
             List<String> words = WordRepository.all(this);
-            if (t9Mode && !t9Digits.isEmpty()) {
-                options = T9Engine.suggest(t9Digits, words, 3);
-            } else if (!t9Mode || qwerty) {
-                options = T9Engine.completePrefix(currentWord(), words, 3);
-            }
+            if (t9Mode && !t9Digits.isEmpty()) options = T9Engine.suggest(t9Digits, words, 3);
+            else if (!t9Mode || qwerty) options = T9Engine.completePrefix(currentWord(), words, 3);
         }
+        boolean hasSuggestions = false;
         for (int i = 0; i < suggestionViews.length; i++) {
             String word = i < options.size() ? options.get(i) : "";
             TextView view = suggestionViews[i];
-            view.setText(word.isEmpty() ? (passwordField && i == 0
-                    ? "Secure" : "·") : word);
+            view.setText(word);
+            view.setVisibility(word.isEmpty() ? View.INVISIBLE : View.VISIBLE);
             view.setTag(word);
+            hasSuggestions |= !word.isEmpty();
+        }
+        if (body != null) {
+            for (int i = 0; i < body.getChildCount(); i++) {
+                View child = body.getChildAt(i);
+                if ("suggestions".equals(child.getTag())) {
+                    child.setVisibility(hasSuggestions ? View.VISIBLE : View.GONE);
+                    break;
+                }
+            }
         }
     }
 
