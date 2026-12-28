@@ -110,6 +110,8 @@ public final class PulseImeService extends InputMethodService {
     @Override public void onStartInput(EditorInfo attribute, boolean restarting) {
         super.onStartInput(attribute, restarting);
         editor = attribute;
+        qwerty = prefs.getBoolean("qwerty_us", false);
+        selecting = false;
         passwordField = isPassword(attribute);
         int kind = attribute == null ? InputType.TYPE_CLASS_TEXT
                 : (attribute.inputType & InputType.TYPE_MASK_CLASS);
@@ -130,6 +132,7 @@ public final class PulseImeService extends InputMethodService {
     }
 
     @Override public void onFinishInputView(boolean finishingInput) {
+        stopDeleteRepeat();
         doubleSpace.reset();
         super.onFinishInputView(finishingInput);
     }
@@ -214,7 +217,9 @@ public final class PulseImeService extends InputMethodService {
         text.setIncludeFontPadding(false);
         text.setLineSpacing(dp(1), 1f);
         text.setTextColor(textColor);
-        text.setBackground(background(utility ? toolFace : face));
+        text.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x446d58de),
+                background(utility ? toolFace : face), null));
         text.setContentDescription(description);
         text.setClickable(true);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(height), 1f);
@@ -237,6 +242,222 @@ public final class PulseImeService extends InputMethodService {
      * phone keypad uses 75%, regardless of portrait or landscape orientation.
      * The percentage setting adjusts the two panels, NOT the overall width.
      */
+    private boolean qwerty, selecting;
+    private String returnPanel = "keys";
+    private final List<TextView> letters = new ArrayList<>();
+
+    private boolean wide() {
+        return getResources().getConfiguration().screenWidthDp >= 600;
+    }
+
+    private int keyHeight() {
+        int h = Math.max(38, Math.min(66, prefs.getInt("key_height_dp", 44)));
+        return getResources().getConfiguration().screenHeightDp < 480 ? 38 : h;
+    }
+
+    private void showPanel(String next) {
+        finishT9();
+        finishMultiTap();
+        selecting = false;
+        if ("edit".equals(next)) returnPanel = panel;
+        panel = next;
+        buildKeyboard();
+    }
+
+    private void layoutSwitch(LinearLayout line) {
+        TextView button = key(qwerty && !numericMode ? "3×4" : "QWERTY",
+                "Switch typing layout", 11, 36, true, () -> {
+                    qwerty = numericMode || !qwerty;
+                    numericMode = false;
+                    shift = false;
+                    prefs.edit().putBoolean("qwerty_us", qwerty).apply();
+                    showPanel("keys");
+                });
+        weight(button, 1.65f);
+        button.setTextColor(accent);
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+        line.addView(button);
+        add(line, "Edit", "Text editing", 13, 36, true, () -> showPanel("edit"));
+    }
+
+    private void weight(View v, float value) {
+        ((LinearLayout.LayoutParams)v.getLayoutParams()).weight = value;
+    }
+
+    private void emphasize(TextView button) {
+        button.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x44ffffff), background(accent), null));
+        button.setTextColor(darkTheme ? Color.BLACK : Color.WHITE);
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+    }
+
+    private void repeat(TextView button, Runnable action) {
+        button.setOnLongClickListener(v -> {
+            stopDeleteRepeat();
+            repeatedDelete = new Runnable() {
+                @Override public void run() {
+                    if (this != repeatedDelete || !v.isPressed() || !v.isAttachedToWindow()) return;
+                    action.run();
+                    if (this == repeatedDelete) handler.postDelayed(this, 75);
+                }
+            };
+            repeatedDelete.run();
+            return true;
+        });
+    }
+
+    private void drawQwerty(int h) {
+        LinearLayout tools = row();
+        layoutSwitch(tools);
+        add(tools, "🌐", "Switch keyboard", 16, 36, true, this::showKeyboardPicker);
+        add(tools, "+", "Save word", 19, 36, true, this::addCurrentWord);
+        if (wide()) {
+            boolean split = prefs.getBoolean("split_us", false);
+            add(tools, split ? "Join" : "Split", "Toggle split layout", 12, 36, true, () -> {
+                prefs.edit().putBoolean("split_us", !split).apply();
+                buildKeyboard();
+            });
+        }
+        add(tools, "⚙", "Settings", 19, 36, true, () ->
+                startActivity(new Intent(this, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
+        add(tools, "⌄", "Hide keyboard", 21, 36, true, () -> requestHideSelf(0));
+        body.addView(tools);
+        boolean symbols = "symbols".equals(panel);
+        if ("emoji".equals(panel)) {
+            drawEmoji(body);
+        } else {
+            String[] rows = symbols ? new String[]{"1234567890", "@#$₱&-+()", "*\"':;!?/"}
+                    : new String[]{"qwertyuiop", "asdfghjkl", "zxcvbnm"};
+            for (int r = 0; r < rows.length; r++) {
+                LinearLayout line = row();
+                if (r == 1) {
+                    int inset = getResources().getDisplayMetrics().widthPixels / 22;
+                    line.setPadding(inset, 0, inset, 0);
+                }
+                if (r == 2 && !symbols) {
+                    shiftKey = key("⇧", "Shift", 21, h, true, () -> {
+                        shift = !shift;
+                        updateSuggestions();
+                    });
+                    weight(shiftKey, 1.45f);
+                    line.addView(shiftKey);
+                }
+                for (int i = 0; i < rows[r].length(); i++) {
+                    if (wide() && prefs.getBoolean("split_us", false) && i == (rows[r].length()+1)/2)
+                        line.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 2.3f));
+                    String value = rows[r].substring(i, i+1);
+                    TextView letter = key(value, value, 21, h, false, () -> {
+                        String typed = shift ? value.toUpperCase(Locale.US) : value;
+                        shift = false;
+                        insertLiteral(typed);
+                    });
+                    if (!symbols) {
+                        letter.setTag(value);
+                        letters.add(letter);
+                        if (r == 0) {
+                            String digit = "1234567890".substring(i, i+1);
+                            letter.setOnLongClickListener(v -> { insertLiteral(digit); return true; });
+                        }
+                    }
+                    line.addView(letter);
+                }
+                if (r == 2) {
+                    TextView del = key("⌫", "Backspace", 20, h, true, this::backspace);
+                    weight(del, 1.45f);
+                    repeat(del, this::backspace);
+                    line.addView(del);
+                }
+                body.addView(line);
+            }
+        }
+        LinearLayout bottom = row();
+        add(bottom, "keys".equals(panel) ? "?123" : "ABC", "Letters or symbols", 13, h, true,
+                () -> showPanel("keys".equals(panel) ? "symbols" : "keys"));
+        add(bottom, ",", "Comma", 20, h, false, () -> insertLiteral(","));
+        add(bottom, "☺", "Emoji", 19, h, true,
+                () -> showPanel("emoji".equals(panel) ? "keys" : "emoji"));
+        TextView spaceKey = key("English (US)", "Space", 12, h, false, this::space);
+        spaceKey.setOnClickListener(v -> space());
+        spaceKey.setTextColor(subColor);
+        weight(spaceKey, 3.7f);
+        bottom.addView(spaceKey);
+        add(bottom, ".", "Period", 20, h, false, () -> insertLiteral("."));
+        TextView enterKey = key("↵", "Enter", 23, h, true, this::enter);
+        weight(enterKey, 1.3f);
+        emphasize(enterKey);
+        bottom.addView(enterKey);
+        body.addView(bottom);
+    }
+
+    private void navigate(int code) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        int meta = selecting ? KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON : 0;
+        long now = SystemClock.uptimeMillis();
+        ic.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta));
+        ic.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta));
+    }
+
+    private void arrow(LinearLayout parent, String glyph, String label, int code, int height) {
+        TextView button = key(glyph, label, 23, height, false, () -> navigate(code));
+        repeat(button, () -> navigate(code));
+        parent.addView(button);
+    }
+
+    private LinearLayout column(LinearLayout parent) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        parent.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        return col;
+    }
+
+    private void editAction(LinearLayout line, String label, int id, int h) {
+        TextView button = key(label, label, 13, h, true, () -> {
+            InputConnection ic = getCurrentInputConnection();
+            if (ic != null && !passwordField) ic.performContextMenuAction(id);
+        });
+        button.setEnabled(!passwordField);
+        if (passwordField) button.setAlpha(.4f);
+        line.addView(button);
+    }
+
+    private void drawEditing(int h) {
+        LinearLayout bar = row();
+        add(bar, "←", "Back to typing", 23, 42, true, () -> showPanel(returnPanel));
+        TextView title = key("Text editing", "Text editing", 16, 42, true, () -> showPanel(returnPanel));
+        title.setBackgroundColor(backdrop);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        weight(title, 2.7f);
+        bar.addView(title);
+        editAction(bar, "Undo", android.R.id.undo, 42);
+        editAction(bar, "Redo", android.R.id.redo, 42);
+        editAction(bar, "Cut", android.R.id.cut, 42);
+        body.addView(bar);
+        LinearLayout grid = row();
+        int tall = 3*h + 8;
+        arrow(column(grid), "‹", "Left", KeyEvent.KEYCODE_DPAD_LEFT, tall);
+        LinearLayout middle = column(grid);
+        arrow(middle, "⌃", "Up", KeyEvent.KEYCODE_DPAD_UP, h);
+        TextView select = key(selecting ? "Selecting" : "Select", "Toggle selection", 13, h, true,
+                () -> { selecting = !selecting; buildKeyboard(); });
+        if (selecting) emphasize(select);
+        middle.addView(select);
+        arrow(middle, "⌄", "Down", KeyEvent.KEYCODE_DPAD_DOWN, h);
+        arrow(column(grid), "›", "Right", KeyEvent.KEYCODE_DPAD_RIGHT, tall);
+        LinearLayout actions = column(grid);
+        editAction(actions, "Select all", android.R.id.selectAll, h);
+        editAction(actions, "Copy", android.R.id.copy, h);
+        editAction(actions, "Paste", android.R.id.paste, h);
+        body.addView(grid);
+        LinearLayout footer = row();
+        arrow(footer, "|‹", "Line start", KeyEvent.KEYCODE_MOVE_HOME, h);
+        arrow(footer, "›|", "Line end", KeyEvent.KEYCODE_MOVE_END, h);
+        TextView del = key("⌫", "Backspace", 23, h, true, this::backspace);
+        repeat(del, this::backspace);
+        footer.addView(del);
+        body.addView(footer);
+    }
+
     private void buildKeyboard() {
         if (frame == null || body == null) return;
         colors();
@@ -250,13 +471,26 @@ public final class PulseImeService extends InputMethodService {
         body.setPadding(dp(2), dp(5), dp(2), dp(22));
         body.setBackgroundColor(backdrop);
         body.removeAllViews();
+        stopDeleteRepeat();
+        shiftKey = null;
+        letters.clear();
+        java.util.Arrays.fill(suggestionViews, null);
+        if ("edit".equals(panel)) {
+            drawEditing(keyHeight()+6);
+            return;
+        }
 
         // Predictive words are the first/topmost row.
         drawSuggestions();
         // Utility actions and cursor arrows are immediately below.
+        if (qwerty && !numericMode) {
+            drawQwerty(keyHeight());
+            updateSuggestions();
+            return;
+        }
         drawToolbar();
 
-        int height = Math.max(38, Math.min(66, prefs.getInt("key_height_dp", 44)));
+        int height = keyHeight();
         int keypadPercent = Math.max(65, Math.min(85,
                 prefs.getInt("width_percent", 75)));
         LinearLayout split = row();
@@ -294,8 +528,7 @@ public final class PulseImeService extends InputMethodService {
     /** Second row: global actions, with cursor navigation at upper-right. */
     private void drawToolbar() {
         LinearLayout line = row();
-        add(line, "PULSE", "Choose another keyboard", 12, 35, true,
-                this::showKeyboardPicker);
+        layoutSwitch(line);
         add(line, numericMode ? "ABC" : "123", "Toggle number typing", 13, 35, true,
                 () -> {
                     finishT9();
@@ -404,7 +637,7 @@ public final class PulseImeService extends InputMethodService {
     }
 
     private void drawNumberGrid(LinearLayout target) {
-        int height = Math.max(38, Math.min(66, prefs.getInt("key_height_dp", 44)));
+        int height = keyHeight();
         for (int line = 0; line < 3; line++) {
             LinearLayout digitRow = row();
             for (int column = 0; column < 3; column++) {
@@ -747,7 +980,10 @@ public final class PulseImeService extends InputMethodService {
         } else {
             finishMultiTap();
             clearState();
-            input.deleteSurroundingTextInCodePoints(1, 0);
+            CharSequence selected = passwordField ? null : input.getSelectedText(0);
+            if (passwordField) sendKey(input, KeyEvent.KEYCODE_DEL);
+            else if (selected != null && selected.length() > 0) input.commitText("", 1);
+            else input.deleteSurroundingTextInCodePoints(1, 0);
         }
         updateSuggestions();
     }
@@ -792,6 +1028,12 @@ public final class PulseImeService extends InputMethodService {
     }
 
     private void updateSuggestions() {
+        for (TextView letter : letters) {
+            String lower = (String) letter.getTag();
+            String value = shift ? lower.toUpperCase(Locale.US) : lower;
+            letter.setText(value);
+            letter.setContentDescription(value);
+        }
         if (shiftKey != null) {
             boolean active = shift || (!t9Digits.isEmpty() && t9Uppercase);
             shiftKey.setText(active ? "⇧●" : "⇧");
@@ -803,7 +1045,7 @@ public final class PulseImeService extends InputMethodService {
             List<String> words = WordRepository.all(this);
             if (t9Mode && !t9Digits.isEmpty()) {
                 options = T9Engine.suggest(t9Digits, words, 3);
-            } else if (!t9Mode) {
+            } else if (!t9Mode || qwerty) {
                 options = T9Engine.completePrefix(currentWord(), words, 3);
             }
         }

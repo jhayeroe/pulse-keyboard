@@ -1,8 +1,11 @@
-# Pulse Keyboard — Android Alpha (0.6.2)
+# Pulse Keyboard — Android Alpha (0.7.0)
 
-An **offline, one-handed, 3×4 Android keyboard** for Filipino/English typing.
+An **offline, Classic 3×4 and English (US) QWERTY Android keyboard** for Filipino/English typing.
 
 ## Current alpha
+
+Tap QWERTY or 3×4 to change layouts. Numeric fields open with digits. Split or join QWERTY on wider screens. Hold top-row letters for digits. Tap Edit on either layout, turn on Select and move with arrows. Use the back arrow to resume typing. Clipboard and history actions rely on editor support and are disabled in password fields.
+
 
 - Native Android input method (IME), no internet or account needed.
 - **Classic ABC multi-tap is the default**: press 6 once for M, twice for N, three times for O. T9 predictive typing is optional, and the last selected mode is remembered.
