@@ -436,14 +436,20 @@ public final class PulseImeService extends InputMethodService {
 
     private void drawEditing(int h) {
         LinearLayout header = row();
-        header.addView(key("←", "Back to typing", 26, h, true, () -> showPanel(returnPanel)));
-        TextView title = key("Text editing", "Text editing", 20, h, true, () -> showPanel(returnPanel));
+        TextView back = key("←", "Back to typing", 22, 40, true, () -> showPanel(returnPanel));
+        LinearLayout.LayoutParams bp = (LinearLayout.LayoutParams) back.getLayoutParams();
+        bp.width = dp(48); bp.height = dp(40); bp.weight = 0;
+        header.addView(back, bp);
+        TextView title = key("Text editing", "Text editing", 19, 40, true, () -> showPanel(returnPanel));
         title.setBackgroundColor(backdrop);
         title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tp = (LinearLayout.LayoutParams) title.getLayoutParams();
-        tp.weight = 3.5f;
+        tp.width = 0; tp.weight = 1; tp.height = dp(40);
         header.addView(title, tp);
-        body.addView(header, new LinearLayout.LayoutParams(-1, dp(h + 8)));
+        View spacer = new View(this);
+        header.addView(spacer, new LinearLayout.LayoutParams(dp(48), dp(40)));
+        body.addView(header, new LinearLayout.LayoutParams(-1, dp(44)));
 
         LinearLayout grid = row();
         LinearLayout left = column(grid);
@@ -463,7 +469,6 @@ public final class PulseImeService extends InputMethodService {
         editAction(actions, "Copy", android.R.id.copy, h);
         editAction(actions, "Paste", android.R.id.paste, h);
         body.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
-
         LinearLayout footer = row();
         arrow(footer, "|‹", "Move to line start", KeyEvent.KEYCODE_MOVE_HOME, h + 8);
         arrow(footer, "›|", "Move to line end", KeyEvent.KEYCODE_MOVE_END, h + 8);
@@ -974,18 +979,25 @@ public final class PulseImeService extends InputMethodService {
         finishT9();
         finishMultiTap();
         clearState();
-        boolean multiline = editor != null && (editor.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
+        int kind = editor == null ? InputType.TYPE_CLASS_TEXT
+                : (editor.inputType & InputType.TYPE_MASK_CLASS);
         int action = editor == null ? EditorInfo.IME_ACTION_NONE
                 : (editor.imeOptions & EditorInfo.IME_MASK_ACTION);
-        if (!multiline && (action == EditorInfo.IME_ACTION_DONE
+        boolean textReturn = kind == InputType.TYPE_CLASS_TEXT
+                && (action == EditorInfo.IME_ACTION_NONE
+                || action == EditorInfo.IME_ACTION_SEND
+                || (editor.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0);
+        if (textReturn) {
+            input.commitText("\n", 1);
+        } else if (action == EditorInfo.IME_ACTION_DONE
                 || action == EditorInfo.IME_ACTION_GO
                 || action == EditorInfo.IME_ACTION_SEND
                 || action == EditorInfo.IME_ACTION_SEARCH
                 || action == EditorInfo.IME_ACTION_NEXT
-                || action == EditorInfo.IME_ACTION_PREVIOUS)) {
+                || action == EditorInfo.IME_ACTION_PREVIOUS) {
             input.performEditorAction(action);
         } else {
-            input.commitText("\\n", 1);
+            sendKey(input, KeyEvent.KEYCODE_ENTER);
         }
         shift = false;
         updateSuggestions();
