@@ -399,63 +399,76 @@ public final class PulseImeService extends InputMethodService {
     }
 
     private void arrow(LinearLayout parent, String glyph, String label, int code, int height) {
-        TextView button = key(glyph, label, 23, height, false, () -> navigate(code));
+        TextView button = key(glyph, label, 28, height, false, () -> navigate(code));
+        LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) button.getLayoutParams();
+        if (parent.getOrientation() == LinearLayout.VERTICAL) {
+            p.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            p.height = 0;
+            p.weight = 1;
+        }
         repeat(button, () -> navigate(code));
-        parent.addView(button);
+        parent.addView(button, p);
     }
 
     private LinearLayout column(LinearLayout parent) {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        parent.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        col.setPadding(dp(2), dp(2), dp(2), dp(2));
+        parent.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         return col;
     }
 
     private void editAction(LinearLayout line, String label, int id, int h) {
-        TextView button = key(label, label, 13, h, true, () -> {
+        TextView button = key(label, label, 16, h, true, () -> {
             InputConnection ic = getCurrentInputConnection();
             if (ic != null && !passwordField) ic.performContextMenuAction(id);
         });
+        LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) button.getLayoutParams();
+        if (line.getOrientation() == LinearLayout.VERTICAL) {
+            p.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            p.height = 0;
+            p.weight = 1;
+        }
         button.setEnabled(!passwordField);
         if (passwordField) button.setAlpha(.4f);
-        line.addView(button);
+        line.addView(button, p);
     }
 
     private void drawEditing(int h) {
-        LinearLayout bar = row();
-        add(bar, "←", "Back to typing", 23, 42, true, () -> showPanel(returnPanel));
-        TextView title = key("Text editing", "Text editing", 16, 42, true, () -> showPanel(returnPanel));
+        LinearLayout header = row();
+        header.addView(key("←", "Back to typing", 26, h, true, () -> showPanel(returnPanel)));
+        TextView title = key("Text editing", "Text editing", 20, h, true, () -> showPanel(returnPanel));
         title.setBackgroundColor(backdrop);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        weight(title, 2.7f);
-        bar.addView(title);
-        editAction(bar, "Undo", android.R.id.undo, 42);
-        editAction(bar, "Redo", android.R.id.redo, 42);
-        editAction(bar, "Cut", android.R.id.cut, 42);
-        body.addView(bar);
+        LinearLayout.LayoutParams tp = (LinearLayout.LayoutParams) title.getLayoutParams();
+        tp.weight = 3.5f;
+        header.addView(title, tp);
+        body.addView(header, new LinearLayout.LayoutParams(-1, dp(h + 8)));
+
         LinearLayout grid = row();
-        int tall = 3*h + 8;
-        arrow(column(grid), "‹", "Left", KeyEvent.KEYCODE_DPAD_LEFT, tall);
-        LinearLayout middle = column(grid);
-        arrow(middle, "⌃", "Up", KeyEvent.KEYCODE_DPAD_UP, h);
-        TextView select = key(selecting ? "Selecting" : "Select", "Toggle selection", 13, h, true,
+        LinearLayout left = column(grid);
+        arrow(left, "‹", "Move cursor left", KeyEvent.KEYCODE_DPAD_LEFT, h);
+        LinearLayout center = column(grid);
+        arrow(center, "⌃", "Move cursor up", KeyEvent.KEYCODE_DPAD_UP, h);
+        TextView select = key(selecting ? "Selecting" : "Select", "Toggle selection", 17, h, true,
                 () -> { selecting = !selecting; buildKeyboard(); });
         if (selecting) emphasize(select);
-        middle.addView(select);
-        arrow(middle, "⌄", "Down", KeyEvent.KEYCODE_DPAD_DOWN, h);
-        arrow(column(grid), "›", "Right", KeyEvent.KEYCODE_DPAD_RIGHT, tall);
+        LinearLayout.LayoutParams sp = (LinearLayout.LayoutParams) select.getLayoutParams();
+        sp.width = -1; sp.height = 0; sp.weight = 1; center.addView(select, sp);
+        arrow(center, "⌄", "Move cursor down", KeyEvent.KEYCODE_DPAD_DOWN, h);
+        LinearLayout right = column(grid);
+        arrow(right, "›", "Move cursor right", KeyEvent.KEYCODE_DPAD_RIGHT, h);
         LinearLayout actions = column(grid);
         editAction(actions, "Select all", android.R.id.selectAll, h);
         editAction(actions, "Copy", android.R.id.copy, h);
         editAction(actions, "Paste", android.R.id.paste, h);
-        body.addView(grid);
+        body.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
+
         LinearLayout footer = row();
-        arrow(footer, "|‹", "Line start", KeyEvent.KEYCODE_MOVE_HOME, h);
-        arrow(footer, "›|", "Line end", KeyEvent.KEYCODE_MOVE_END, h);
-        TextView del = key("⌫", "Backspace", 23, h, true, this::backspace);
-        repeat(del, this::backspace);
-        footer.addView(del);
-        body.addView(footer);
+        arrow(footer, "|‹", "Move to line start", KeyEvent.KEYCODE_MOVE_HOME, h + 8);
+        arrow(footer, "›|", "Move to line end", KeyEvent.KEYCODE_MOVE_END, h + 8);
+        footer.addView(key("⌫", "Backspace", 26, h + 8, true, this::backspace));
+        body.addView(footer, new LinearLayout.LayoutParams(-1, dp(h + 16)));
     }
 
     private void buildKeyboard() {
@@ -466,7 +479,12 @@ public final class PulseImeService extends InputMethodService {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM);
+        boolean editing = "edit".equals(panel);
+        if (editing) params.height = ViewGroup.LayoutParams.MATCH_PARENT;
         body.setLayoutParams(params);
+        frame.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                editing ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM));
         // Reserve a comfortable touch-clearance above the system gesture bar.
         body.setPadding(dp(2), dp(5), dp(2), dp(22));
         body.setBackgroundColor(backdrop);
