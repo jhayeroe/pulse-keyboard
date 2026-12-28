@@ -974,17 +974,18 @@ public final class PulseImeService extends InputMethodService {
         finishT9();
         finishMultiTap();
         clearState();
+        boolean multiline = editor != null && (editor.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
         int action = editor == null ? EditorInfo.IME_ACTION_NONE
                 : (editor.imeOptions & EditorInfo.IME_MASK_ACTION);
-        if (action == EditorInfo.IME_ACTION_DONE
+        if (!multiline && (action == EditorInfo.IME_ACTION_DONE
                 || action == EditorInfo.IME_ACTION_GO
                 || action == EditorInfo.IME_ACTION_SEND
                 || action == EditorInfo.IME_ACTION_SEARCH
                 || action == EditorInfo.IME_ACTION_NEXT
-                || action == EditorInfo.IME_ACTION_PREVIOUS) {
+                || action == EditorInfo.IME_ACTION_PREVIOUS)) {
             input.performEditorAction(action);
         } else {
-            sendKey(input, KeyEvent.KEYCODE_ENTER);
+            input.commitText("\\n", 1);
         }
         shift = false;
         updateSuggestions();
